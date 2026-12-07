@@ -12,6 +12,13 @@ Drawing on my experience in the pilot study, I developed this synthetic-data dem
 
 This repository forms part of my personal research portfolio and does not constitute an official publication of the pilot study. To protect confidentiality, the original clinical dataset, report, data dictionary and numerical findings are not included. All synthetic identifiers, hospitals, dates, values, distributions and missingness rates are fictional and independent of actual registry observations. The synthetic results are intended for methodological demonstration rather than clinical inference.
 
+## Interactive analysis report
+
+[View the full statistical analysis report](https://dulsarak.github.io/IHCA-Registry-Pilot-Analysis/reports/IHCA_Synthetic_Report.html)
+
+The report includes 21 statistical tables, two visualisations,
+data quality assessments and expandable R code.
+
 ## Repository structure
 
 |File|Purpose|
