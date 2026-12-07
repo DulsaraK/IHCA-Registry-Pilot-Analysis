@@ -59,7 +59,7 @@ Descriptive analyses of clinical characteristics, resuscitation processes and ou
 
 The pilot study was not designed to evaluate the quality of hospital care or compare hospital performance. Incomplete outcome capture, data quality issues, limited site coverage and the absence of risk adjustment constrain such interpretations.
 
-This report demonstrates the analytical approach using a fully synthetic dataset that follows the event-based structure of the original REDCap export. It contains no original patient-level registry data or numerical findings. The synthetic results do not constitute clinical evidence or establish the feasibility of the actual registry.
+Drawing on my experience in the IHCA registry feasibility pilot, this report demonstrates the statistical analysis, data quality assessment and reproducible reporting procedures using a fully synthetic dataset. The report forms part of my personal research portfolio and does not constitute an official publication of the pilot study. No original patient-level data or numerical findings are included. The synthetic results are intended for methodological demonstration rather than clinical inference.
 
 # Baseline Characteristics of the IHCA Cohort
 
