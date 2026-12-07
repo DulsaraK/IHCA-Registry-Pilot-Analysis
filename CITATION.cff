@@ -3,6 +3,7 @@ message: "If you reference this analytical workflow, please cite it as below."
 authors:
   - family-names: "Kahapolage"
     given-names: "Dulsara"
+    orcid: "https://orcid.org/0009-0009-7329-3733"
 title: "In-Hospital Cardiac Arrest Registry Feasibility Pilot: Synthetic Data Analysis"
 date-released: 2026-12-08
 url: "https://github.com/DulsaraK/IHCA-Registry-Pilot-Analysis"
