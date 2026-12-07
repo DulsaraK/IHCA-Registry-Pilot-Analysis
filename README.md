@@ -8,7 +8,9 @@ My role in the pilot involved developing an R-based workflow for descriptive sta
 
 The pilot was not designed to evaluate the quality of hospital care or compare hospital performance. Incomplete outcome capture, data quality issues, limited site coverage and the absence of risk adjustment constrain such interpretations.
 
-This repository documents the analytical approach using a fully synthetic registry export that follows the event-based structure of the original REDCap data. To protect patient confidentiality, the original clinical dataset, report, data dictionary and numerical findings are not included. All synthetic identifiers, hospitals, dates, values, distributions and missingness rates are fictional and independent of actual registry observations. The synthetic results are intended for methodological demonstration rather than clinical inference.
+Drawing on my experience in the pilot study, I developed this synthetic-data demonstration to showcase the statistical programming, data quality assessment and reproducible reporting skills applied during the project. The workflow follows a REDCap-style event structure and incorporates internationally established IHCA clinical variables and reporting conventions.
+
+This repository forms part of my personal research portfolio and does not constitute an official publication of the pilot study. To protect confidentiality, the original clinical dataset, report, data dictionary and numerical findings are not included. All synthetic identifiers, hospitals, dates, values, distributions and missingness rates are fictional and independent of actual registry observations. The synthetic results are intended for methodological demonstration rather than clinical inference.
 
 ## Repository structure
 
