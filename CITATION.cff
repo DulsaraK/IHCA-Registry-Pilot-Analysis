@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you reference this analytical workflow, please cite it as below."
+authors:
+  - family-names: "Kahapolage"
+    given-names: "Dulsara"
+title: "In-Hospital Cardiac Arrest Registry Feasibility Pilot: Synthetic Data Analysis"
+date-released: 2026-12-08
+url: "https://github.com/DulsaraK/IHCA-Registry-Pilot-Analysis"
+type: software
