@@ -1,49 +1,100 @@
-# In-Hospital Cardiac Arrest (IHCA) Registry — Pilot Data Analysis
+# In-Hospital Cardiac Arrest (IHCA) Registry Pilot — Sri Lanka
 
 ## Project overview
 
-This project involved the statistical analysis of pilot data from a multicentre in-hospital cardiac arrest (IHCA) registry in Sri Lanka. The analysis aimed to characterise the registry cohort, describe resuscitation practices and clinical outcomes, and identify data quality issues to inform subsequent registry development.
+The primary objective of the pilot study was to assess the feasibility of establishing an in-hospital cardiac arrest (IHCA) registry in Sri Lanka. Data were collected and managed using REDCap (Research Electronic Data Capture), and statistical analysis was performed in R.
 
-## My contribution
+My role in the pilot involved developing an R-based workflow for descriptive statistical analysis and data quality assessment of event-based clinical registry data. The analysis covered record linkage, documentation completeness, clinical characteristics, resuscitation process measures, resuscitation duration and clinical outcomes. These analyses were conducted to assess whether clinically relevant indicators could be derived from the available registry data, identify gaps in documentation and inform improvements before wider registry implementation.
 
-As a statistical data analyst, I developed an R-based analytical and reporting workflow for longitudinal REDCap registry records, including data cleaning, linkage of procedure and follow-up records, descriptive statistical analysis, data visualisation, and automated reporting using R Markdown.
+The pilot was not designed to evaluate the quality of hospital care or compare hospital performance. Incomplete outcome capture, data quality issues, limited site coverage and the absence of risk adjustment constrain such interpretations.
 
-## Analytical workflow
+This repository documents the analytical approach using a fully synthetic registry export that follows the event-based structure of the original REDCap data. To protect patient confidentiality, the original clinical dataset, report, data dictionary and numerical findings are not included. All synthetic identifiers, hospitals, dates, values, distributions and missingness rates are fictional and independent of actual registry observations. The synthetic results are intended for methodological demonstration rather than clinical inference.
 
-| Component | Analysis |
-| --- | --- |
-| Data preparation | Separation of hospital and patient records, reconciliation of repeated follow-up entries, and linkage of procedure and follow-up records. |
-| Cohort characterisation | Demographics, pre-existing comorbidities, illness categories, and baseline neurological status. |
-| Cardiac arrest characteristics | Arrest location and timing, initial cardiac rhythm, and activation of the resuscitation team. |
-| Resuscitation process measures | Defibrillation, adrenaline administration, airway interventions, and return of spontaneous circulation (ROSC), using measure-specific denominators. |
-| Resuscitation duration | Derivation of duration from recorded timestamps, screening for implausible values, and descriptive summaries stratified by ROSC status. |
-| Clinical outcomes | Survival to discharge, neurological status assessed using the Cerebral Performance Category (CPC) scale, and post-resuscitation care. |
-| Data quality assessment | Evaluation of missing and unknown values, follow-up completeness, duplicate records, and timestamp inconsistencies. |
+## Repository structure
 
-## Statistical methods
+|File|Purpose|
+|-|-|
+|`R/schema.R`|Demonstration schema, factor levels, date-time parsing and follow-up selection|
+|`R/generate_synthetic_data.R`|Reproducible generation of the synthetic registry and scenario manifest|
+|`R/validate_synthetic_data.R`|Validation of data structure, analytical branches and engineered data-quality scenarios|
+|[`docs/analysis_coverage.md`](docs/analysis_coverage.md)|Analytical methods, synthetic test scenarios and methodological refinements|
+|[`docs/data_dictionary.md`](docs/data_dictionary.md)|Synthetic variable definitions and coding conventions|
+|`data/`|Generated synthetic dataset and validation outputs|
+|`analysis/IHCA_Registry_Analysis.Rmd`|Full synthetic-data analysis adapted from the pilot workflow|
+|`render_report.R`|Render the HTML report from the repository root|
+|`docs/methodological_notes.md`|Definitions, denominators, and validation status|
+|`figures/`|Synthetic analysis figures|
+|[`reports/IHCA_Synthetic_Report.html`](reports/IHCA_Synthetic_Report.html)|Rendered HTML report (download and open in a browser)|
 
-- Descriptive statistics, including means and standard deviations, medians and interquartile ranges, and frequencies and percentages.
-- Stratified summaries of resuscitation processes and clinical outcomes.
-- Measure-specific denominator definitions and explicit reporting of missing or unknown information.
-- Data validation checks to identify records requiring clinical review.
-- Automated generation of structured statistical tables and figures.
+## Synthetic data design
 
-## Tools and technologies
+The synthetic dataset was designed to reproduce the event-based structure of the original REDCap export, including hospital details, procedure and follow-up arms, and repeated follow-up instances. The dataset was generated using a fixed random seed and contains 500 fictional cardiac arrest cases across four fictional hospitals.
 
-- **R** — statistical analysis and data processing
-- **REDCap** — source registry data structure
-- **dplyr, tidyr, forcats, lubridate** — data transformation and cleaning
-- **gtsummary, gt, kableExtra** — statistical tables
-- **ggplot2** — data visualisation
-- **R Markdown, knitr, bookdown** — automated statistical reporting
+The first 99 case identifiers include targeted scenarios, while the remaining records provide background variation. Twenty cases lack follow-up records, and 16 additional repeat follow-up rows are included. These numbers are demonstration settings and are independent of the original registry data.
 
-## Data confidentiality and repository status
+The targeted scenarios reflect the types of data-quality challenges encountered during the pilot study, including missing and explicitly unknown values, repeated follow-ups, incomplete clinical documentation, rhythm-specific process measures, implausible resuscitation durations and potential timestamp entry discrepancies.
 
-The registry contains confidential clinical information. To protect patient privacy and comply with applicable data-sharing restrictions, no patient-level data, original analysis scripts, internal reports, or registry-specific results are included in this public repository.
+These scenarios were incorporated to demonstrate the analytical procedures used to assess data completeness, consistency and the feasibility of deriving clinically relevant indicators from the registry.
 
-This repository currently serves as a methodological overview of my analytical contribution. Any future release of code or synthetic example data will be subject to appropriate permissions and confidentiality review. The original analysis cannot be reproduced from the files currently provided here.
+## Reproduce the synthetic dataset
 
-## Author
+Generation and validation use base R. Set the working directory to the repository root and run the following commands in R or RStudio:
 
-**Dulsara Kahapolage**  
-Statistical Data Analyst — IHCA Registry Pilot
+```r
+source("R/generate_synthetic_data.R")
+source("R/validate_synthetic_data.R")
+```
+
+Alternatively, run these commands in a terminal from the repository root:
+
+```sh
+Rscript R/generate_synthetic_data.R
+Rscript R/validate_synthetic_data.R
+```
+
+The scripts produce the following files in `data/`:
+
+* `synthetic_registry.csv`: event-based synthetic registry export.
+* `synthetic_validation_manifest.csv`: targeted scenarios, synthetic record identifiers and expected handling.
+* `synthetic_duration_audit.csv`: timestamp audit using the latest follow-up for each case.
+* `synthetic_validation_results.csv`: results of the predefined validation checks.
+
+## Analytical approach
+
+The descriptive analyses were conducted to assess the availability, completeness and consistency of the fields required for routine registry reporting. Outcome-specific denominators and documentation gaps were examined to identify areas requiring improvement before wider implementation.
+
+The original workflow included selection of the latest repeated follow-up, linkage of procedure and follow-up information, descriptive summaries and assessment of documentation completeness. Resuscitation duration was calculated from recorded start and stop times. The original analysis retained durations greater than zero and no greater than 480 minutes; the synthetic demonstration preserves this analytical rule rather than treating it as a universal clinical validity threshold.
+
+The timestamp audit also identifies durations exceeding 24 hours and equality between CPR stop and death or discharge timestamps. These coincidences are review flags, not automatic exclusions: CPR cessation and death pronouncement may legitimately share a recorded time. The known 12-hour shifts in the synthetic scenarios are intentionally introduced entry errors; comparable discrepancies in clinical records require verification rather than automatic correction.
+
+## Validation
+
+The synthetic dataset was validated against 40 predefined checks covering record structure, linkage, categorical coding, missingness, timestamp discrepancies, clinical subgroup representation and analytical eligibility criteria. All 40 checks passed.
+
+The R Markdown report was subsequently rendered using the validated synthetic dataset. Resuscitation process measures, outcome-specific denominators, duration calculations, exclusion criteria and outcome documentation summaries were cross-checked against the synthetic records.
+
+The report contains 21 statistical tables, two visualisations, expandable R code and session information to support reproducibility.
+
+## Render the analysis report
+
+From the repository root, install the analysis dependencies if needed:
+
+```r
+install.packages(c("rmarkdown", "knitr", "dplyr", "gtsummary", "ggplot2", "tidyr",
+                   "forcats", "tibble", "scales", "lubridate", "labelled", "gt", "glue"))
+```
+
+RStudio includes Pandoc; a separate Pandoc installation may be required outside RStudio. After generating the synthetic CSVs and passing the validation checks, run:
+
+```r
+source("render_report.R")
+```
+
+This produces `reports/IHCA_Synthetic_Report.html` and saves the synthetic figures in `figures/`. The report contains expandable R code and session information. The rendering script stops if an error occurs.
+
+## Data confidentiality
+
+The synthetic schema follows the conventions needed for the analytical demonstration; it is not a reproduction of the official REDCap data dictionary. Additional synthetic fields support separate arrest-cause and timestamp comparison checks. Publication of any registry-specific field names or labels remains subject to applicable data governance and permissions.
+
+**Dulsara Kahapolage** | Statistical Data Analyst — IHCA Registry Pilot
+

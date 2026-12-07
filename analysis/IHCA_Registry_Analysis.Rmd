@@ -1,0 +1,1554 @@
+---
+title: "In-Hospital Cardiac Arrest Registry Pilot, Sri Lanka: Synthetic Data Analysis"
+author: "Dulsara Kahapolage"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+    code_folding: hide
+    self_contained: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = TRUE,
+                      fig.width = 8, fig.height = 5, dpi = 120)
+library(dplyr)
+library(gtsummary)
+library(ggplot2)
+library(knitr)
+library(tidyr)
+library(forcats)
+library(tibble)
+library(scales)
+library(lubridate)
+library(labelled)
+library(gt)
+library(glue)
+#set repository root
+root <- if (file.exists("R/schema.R")) "." else ".."
+root <- normalizePath(root, mustWork = TRUE)
+knitr::opts_knit$set(root.dir = root)
+source(file.path(root, "R", "schema.R"))
+ihca <- read_registry(file.path(root, "data", "synthetic_registry.csv"))
+stopifnot(all(grepl("^Fictional Hospital [A-D]$", ihca$synthetic_site)),
+          all(grepl("^SYN[0-9]{4}$", ihca$record_id[ihca$redcap_event_name != "hospital_details_arm_1"])))
+#format percentages; handle zero denominators
+pct_known <- function(n, d) {
+  ratio <- n / d
+  valid <- is.finite(ratio) & d > 0
+  out <- rep("Not estimable", length(ratio))
+  out[valid] <- scales::percent(ratio[valid], accuracy = 0.1)
+  out
+}
+stopifnot(identical(pct_known(c(1, 5), 500), c("0.2%", "1.0%")),
+          identical(pct_known(c(1, 0), c(2, 0)), c("50.0%", "Not estimable")))
+```
+
+```{r data-cleaning}
+#separating hospital data and patient data
+hospital_data <- ihca %>%
+  filter(redcap_event_name == "hospital_details_arm_1")
+
+patient_data <- ihca %>%
+  filter(redcap_event_name != "hospital_details_arm_1")
+```
+The primary objective of the pilot study was to assess the feasibility of establishing an in-hospital cardiac arrest (IHCA) registry in Sri Lanka. Data were collected and managed using REDCap (Research Electronic Data Capture), with statistical analysis and data quality assessment performed in R.
+
+Descriptive analyses of clinical characteristics, resuscitation processes and outcomes were conducted to assess the completeness and consistency of registry documentation, determine whether clinically relevant indicators could be generated, and identify areas requiring improvement before wider implementation.
+
+The pilot study was not designed to evaluate the quality of hospital care or compare hospital performance. Incomplete outcome capture, data quality issues, limited site coverage and the absence of risk adjustment constrain such interpretations.
+
+This report demonstrates the analytical approach using a fully synthetic dataset that follows the event-based structure of the original REDCap export. It contains no original patient-level registry data or numerical findings. The synthetic results do not constitute clinical evidence or establish the feasibility of the actual registry.
+
+# Baseline Characteristics of the IHCA Cohort
+
+```{r baseline_char, echo=TRUE}
+#filtering procedure data
+baseline_data <- patient_data %>%
+  filter(redcap_event_name == "procedure_arm_1")
+
+N_total <- nrow(baseline_data)
+stopifnot(!anyDuplicated(baseline_data$record_id))
+#age grouping
+baseline_analysis <- baseline_data %>%
+  mutate(
+    Age_Group = cut(
+      age,
+      breaks = c(18, 41, 65, Inf), 
+      labels = c("18-40 years (Youth)", "41-64 years (Adults)", ">= 65 years (Elderly)"), 
+      right = FALSE),
+    Age_Group = forcats::fct_na_value_to_level(Age_Group, level = "Not recorded"),
+    sex_plot = forcats::fct_na_value_to_level(sex.factor, level = "Not recorded") %>%
+               forcats::fct_recode("Not recorded" = "Unknown"),
+
+    race_plot = forcats::fct_na_value_to_level(race.factor, level = "Not recorded") %>%
+                forcats::fct_recode("Not recorded" = "Unknown")
+  )
+labelled::var_label(baseline_analysis$Age_Group) <- "Age Group"
+
+# creating demographic presentation table
+ baseline_analysis <- baseline_analysis %>%
+  mutate(
+    sex_plot =
+      sex.factor %>%
+      forcats::fct_na_value_to_level("Not recorded") %>%
+      forcats::fct_recode("Not recorded" = "Unknown") %>%
+      forcats::fct_relevel("Male", "Female", "Not recorded"),
+    race_plot =
+      race.factor %>%
+      forcats::fct_na_value_to_level("Not recorded") %>%
+      forcats::fct_recode("Not recorded" = "Unknown")
+  )
+ #creating comorbidities presentation table
+ baseline_analysis <- baseline_analysis %>%
+  mutate(
+    sepsis_plot =
+      sepsis.factor %>%
+      forcats::fct_na_value_to_level("Not recorded") %>%
+      forcats::fct_recode("Not recorded" = "Unknown") %>%
+      forcats::fct_relevel("Yes", "No", "Not recorded"),
+
+    hypotension_plot =
+      hypotension.factor %>%
+      forcats::fct_na_value_to_level("Not recorded") %>%
+      forcats::fct_recode("Not recorded" = "Unknown") %>%
+      forcats::fct_relevel("Yes", "No", "Not recorded"),
+
+    metastatic_plot =
+      metastatic_hematological_mal.factor %>%
+      forcats::fct_na_value_to_level("Not recorded") %>%
+      forcats::fct_recode("Not recorded" = "Unknown") %>%
+      forcats::fct_relevel("Yes", "No", "Not recorded"),
+
+    hepatic_plot =
+      hepatic_insufficiency.factor %>%
+      forcats::fct_na_value_to_level("Not recorded") %>%
+      forcats::fct_recode("Not recorded" = "Unknown") %>%
+      forcats::fct_relevel("Yes", "No", "Not recorded"),
+
+    renal_plot =
+      renal_insufficiency.factor %>%
+      forcats::fct_na_value_to_level("Not recorded") %>%
+      forcats::fct_recode("Not recorded" = "Unknown") %>%
+      forcats::fct_relevel("Yes", "No", "Not recorded"),
+
+    vad_plot =
+      vad.factor %>%
+      forcats::fct_na_value_to_level("Not recorded") %>%
+      forcats::fct_recode("Not recorded" = "Unknown") %>%
+      forcats::fct_relevel("Yes", "No", "Not recorded"),
+    
+    defib_plot =
+      car_defibrillator.factor %>%
+      forcats::fct_na_value_to_level("Not recorded") %>%
+      forcats::fct_recode(
+        "Not recorded" = "Unknown",
+        "No" = "No",
+        "Internal cardioverter defibrillator" = "Internal cardioverter defibrillator",
+        "External cardioverter defibrillator" = "External cardioverter defibrillator"
+      ) %>%
+      forcats::fct_relevel("Internal cardioverter defibrillator", "External cardioverter defibrillator", "No", "Not recorded")
+  )
+ #creating demographics table
+t1_demo <- baseline_analysis %>%
+  select(age,Age_Group, sex_plot, race_plot) %>%
+  tbl_summary(
+    type = list(age ~ "continuous", c(Age_Group, sex_plot, race_plot) ~ "categorical"),
+    statistic = list(all_continuous() ~ "{mean} ({sd})", all_categorical() ~ "{n} ({p}%)"),
+    missing = "ifany", 
+    missing_text = "Not recorded",
+    label = list(
+      age ~ "Age, years", 
+      sex_plot ~ "Sex", 
+      race_plot ~ "Ethnicity"
+    )
+  )
+#creating co-morbidities table
+t2_comorb <- baseline_analysis %>%
+  select(
+    sepsis_plot, hypotension_plot, metastatic_plot, 
+    hepatic_plot, renal_plot, vad_plot, 
+    defib_plot 
+  ) %>%
+  tbl_summary(
+    type = everything() ~ "categorical",
+    statistic = list(all_categorical() ~ "{n} ({p}%)"),
+    missing = "no" 
+    ,
+    label = list(
+      sepsis_plot ~ "Sepsis", 
+      hypotension_plot ~ "Hypotension", 
+      metastatic_plot ~ "Metastatic or Hematological Malignancy",
+      hepatic_plot ~ "Hepatic Insufficiency", 
+      renal_plot ~ "Renal Insufficiency",
+      vad_plot ~ "Ventricular Assist Device", 
+      defib_plot ~ "Cardioverter-defibrillator" 
+    )
+  )
+
+# stacking tables
+baseline_char_table <- tbl_stack(
+    list(t1_demo, t2_comorb),
+    group_header = c("", "Pre-existing co-morbidities")
+  ) %>%
+  modify_header(label ~ "**Characteristic**") %>%
+  modify_footnote_header(footnote = "Continuous variables are presented as mean (SD). Categorical variables are presented as n (%). Unknown and Missing values are indicated as 'Not recorded'.", columns = stat_0) %>%
+  as_gt() %>%
+  
+  # Attaching footnote to Age
+  gt::tab_footnote(
+    footnote = "Mean (SD)",
+    locations = gt::cells_body(
+      columns = "stat_0",
+      rows = 1
+    )
+  ) %>%
+  gt::cols_align(
+    align = "left",
+    columns = label
+  ) %>%
+  gt::cols_align(
+    align = "center",
+    columns = stat_0
+  ) %>%
+  gt::tab_options(
+    table.font.size = px(11),
+    heading.title.font.size = px(13),
+    table.width = pct(100),
+    row_group.font.weight = "bold"
+  ) %>%
+  
+   # Bold specific labels
+  gt::tab_style(
+    style = gt::cell_text(weight = "bold"),
+    locations = gt::cells_body(
+      columns = label,
+      rows = label %in% c("Age Group", "Sex", "Ethnicity")
+    )
+  ) %>% 
+  
+   # Add darker grey borders to the top of those rows
+  gt::tab_style(
+    style = gt::cell_borders(sides = "top", color = "grey40", weight = px(1.5)),
+    locations = gt::cells_body(
+      columns = everything(),
+      rows = label %in% c("Age Group", "Sex", "Ethnicity")
+    )
+  ) %>%
+gt::tab_header(
+    title = md("**Baseline Characteristics of the Synthetic IHCA Cohort**")
+  )
+# final table
+baseline_char_table
+```
+
+The condition-count plots represent documented positive conditions, including device-specific positive values. A count of zero does not establish absence of disease if any fields are undocumented. Entirely undocumented records are grouped separately.
+
+
+```{r, fig.cap = "Burden of documented pre-existing conditions in the synthetic cohort.",echo=TRUE}
+comorb_vars <- c(
+  "sepsis.factor", 
+  "hypotension.factor", 
+  "metastatic_hematological_mal.factor", 
+  "hepatic_insufficiency.factor", 
+  "renal_insufficiency.factor", 
+  "vad.factor", 
+  "car_defibrillator.factor"
+)
+plot_data <- baseline_analysis %>%
+  rowwise() %>%
+  mutate(raw_count = sum(c_across(all_of(comorb_vars)) %in% c("Yes", ICD)),
+         is_missing = !any(known(c_across(all_of(comorb_vars))))) %>%
+  ungroup() %>%
+  mutate(comorb_category = case_when(
+      is_missing ~ "Not Recorded",
+      raw_count == 0 ~ "0 documented positive",
+      raw_count == 1 ~ "1 documented positive",
+      raw_count == 2 ~ "2 documented positives",
+      raw_count >= 3 ~ "≥3 documented positives"
+    )) %>%
+  count(comorb_category) %>%
+  mutate(
+    percentage = n / sum(n))
+plot_data$comorb_category <- factor(
+  plot_data$comorb_category,
+  levels = c("0 documented positive","1 documented positive","2 documented positives","≥3 documented positives","Not Recorded")
+)
+# Computing midpoints for labels
+plot_data <- plot_data %>%
+  arrange(comorb_category) %>%
+  mutate(
+    cumulative = cumsum(percentage),
+    midpoint = cumulative - percentage/2,
+    label_text = paste0(percent(percentage, accuracy = 0.1))
+  )
+
+# selecting small slices for outside labeling
+plot_data <- plot_data %>%
+  mutate(
+    label_inside = ifelse(percentage >= 0.05, label_text, ""),
+    label_outside = ifelse(percentage < 0.05, label_text, "")
+  )
+
+#creating the pie chart
+final_pie <- ggplot(plot_data, aes(x = "", y = percentage, fill = comorb_category)) +
+geom_bar(stat = "identity", width = 1, color = "white", position = position_stack(reverse = TRUE)) +
+  coord_polar("y", start = 0) +
+  #labeling
+  geom_text(aes(y = midpoint, label = label_inside), color = "black", size = 4) +
+  geom_text(aes(y = midpoint, label = label_outside), 
+            color = "black", size = 4, vjust = -0.5) + scale_fill_brewer(palette = "Set2") +
+  labs(fill= "Documented positive conditions") +
+  theme_void() + 
+  theme(plot.title = element_text(hjust = 0.5, face = "bold", size = 14), legend.title = element_text(face = "bold"), plot.margin = margin(t = 20, r = 20, b = 10, l = 10, unit = "pt"))
+#save figure
+dir.create("figures", showWarnings = FALSE)
+ggsave(file.path("figures", "comorbidity_pie.png"), final_pie, width = 8, height = 6, dpi = 300)
+final_pie
+```
+
+
+```{r, fig.cap = "Distribution of documented pre-existing condition counts.",echo=TRUE}
+#data preparation
+plot_data <- baseline_analysis %>%
+  rowwise() %>%
+  mutate(raw_count = sum(c_across(all_of(comorb_vars)) %in% c("Yes", ICD)),
+         is_missing = !any(known(c_across(all_of(comorb_vars))))) %>%
+  ungroup() %>%
+  mutate(comorb_category = case_when(
+      is_missing ~ "Not Recorded",
+      raw_count == 0 ~ "0 documented positive",
+      raw_count == 1 ~ "1 documented positive",
+      raw_count == 2 ~ "2 documented positives",
+      raw_count >= 3 ~ "≥3 documented positives"
+    )) %>%
+  count(comorb_category) %>%
+  mutate(
+    percentage = n / sum(n),
+    bar_label = paste0("n=", n, " (", percent(percentage, accuracy = 0.1), ")")
+  )
+
+#creating the bar chart
+
+como_bar_chart <- ggplot(plot_data, aes(x = percentage, y = reorder(comorb_category, n))) +
+  geom_col(fill = "#2E5A87", width = 0.7) + 
+  geom_text(
+    aes(label = bar_label), 
+    hjust = -0.05,  
+    size = 4,   
+    fontface = "bold"
+  ) +
+guides(fill = "none")+
+  #scaling
+  scale_x_continuous(labels = percent_format(accuracy = 0.1), 
+                     expand = expansion(mult = c(0, 0.5))) +
+  labs(
+    x = "Proportion of Cohort",
+    y = NULL) +
+  theme_classic() +
+  theme(
+    axis.line.y = element_blank(),
+    axis.ticks.y = element_blank(),
+    axis.text.y = element_text(size = 11, face = "bold", color = "black"),
+    plot.title = element_text(face = "bold", size = 14),
+    plot.margin = margin(t = 20, r = 20, b = 10, l = 10, unit = "pt")
+  )
+
+#save figure
+dir.create("figures", showWarnings = FALSE)
+ggsave(file.path("figures", "comorbidity_burden.png"), como_bar_chart, width = 8, height = 5, dpi = 300)
+como_bar_chart
+```
+
+
+# Location of Cardiac Arrest
+```{r location-of-cardiac-arrest, echo=TRUE}
+
+
+areas_list <- c(
+  "Ambulatory/Outpatient Area", "Adult CCU (Coronary Care Unit)", 
+  "Adult ICU (Intensive Care Unit)", "Cardiac Catheterization Laboratory", 
+  "Delivery Suite", "Diagnostic/Intervention (Other than catheterization laboratory)", 
+  "Emergency Department (ED)", "General Inpatient Area", 
+  "High-Dependency Unit (HDU)", "Operating Room (OR)", 
+  "Post-Anaesthesia Recovery Room (PACU)", 
+  "Rehabilitation, Skilled Nursing, or Mental Health Unit/Facility", 
+  "Same-Day Surgical Area", "Telemetry Unit or Step-Down Unit"
+)
+
+
+location_summary <- baseline_analysis %>%
+  mutate(
+    #not recorded
+    location_display = case_when(
+      as.character(area.factor) == "Unknown" ~ "Not Recorded",
+      is.na(area.factor) ~ "Not Recorded",
+      TRUE ~ as.character(area.factor)
+    ),
+    #sorting
+    location_display = factor(location_display, levels = c(areas_list, "Other (State)", "Not Recorded"))
+  ) %>%
+#keep 0s
+  group_by(location_display, .drop = FALSE) %>%
+  summarise(n = n(), .groups = "drop") %>%
+  mutate(
+    total_n = sum(n),
+    percent_val = n / total_n,
+    
+    #values < 1% as <1%,0 as 0
+    formatted_pct = case_when(
+      n == 0 ~ "0.0%",
+      percent_val < 0.01 ~ "<1%",
+      TRUE ~ percent(percent_val, accuracy = 0.1)
+    ),
+    `n (%)` = paste0(n, " (", formatted_pct, ")")
+  ) %>%
+  select(location_display, `n (%)`) %>%
+  rename(Location = location_display)
+
+# Table formatting
+location_table_final <- location_summary %>%
+  gt() %>%
+  tab_header(
+    title = md("**Location of Cardiac Arrest**")
+  ) %>%
+  cols_align(
+    align = "left",
+    columns = Location
+  ) %>%
+  cols_align(
+    align = "center",
+    columns = `n (%)`
+  ) %>%
+  tab_options(
+    table.font.size = px(11),
+    heading.title.font.size = px(13),
+    table.width = pct(100)
+  )
+
+location_table_final
+```
+
+
+
+# Illness Category
+```{r illness_category, echo=TRUE}
+
+#recoding Unknown and NA as "Not recorded"
+baseline_analysis <- baseline_analysis %>%
+  mutate(
+    illness_cat_plot = fct_na_value_to_level(illness_cat.factor, level = "Not recorded") %>%
+      fct_recode("Not recorded" = "Unknown") %>%
+      fct_relevel("Not recorded", after = Inf)
+  )
+
+N_total <- nrow(baseline_analysis)
+
+#illness summary
+illness_summary <- baseline_analysis %>%
+  count(illness_cat_plot) %>%
+  mutate(
+    percent_val = n / sum(n),
+    `n (%)` = paste0(n, " (", percent(percent_val, accuracy = 0.1), ")")
+  ) %>%
+  arrange(fct_relevel(illness_cat_plot, setdiff(levels(baseline_analysis$illness_cat_plot), "Not recorded"), "Not recorded")) %>%
+  rename(`Illness Category` = illness_cat_plot) %>%
+  select(`Illness Category`, `n (%)`, n)
+
+#not recorded count
+not_recorded_count <- illness_summary %>%
+  filter(`Illness Category` == "Not recorded") %>%
+  pull(n)  # numeric count
+
+#formatting table
+illness_category_table <- illness_summary %>%
+  select(-n) %>%
+  gt() %>%
+  tab_header(
+    title = md("**Illness Category of Patients**")
+  ) %>%
+  cols_align(
+    align = "left",
+    columns = `Illness Category`
+  ) %>%
+  cols_align(
+    align = "center",
+    columns = `n (%)`
+  ) %>%
+  tab_options(
+    table.font.size = px(11),
+    row_group.font.weight = "bold"
+  ) %>%
+  tab_footnote(
+    footnote = paste0("Illness category was unavailable for ", not_recorded_count,
+                      " patients; these cases were excluded from illness-category–stratified analyses."),
+    locations = cells_column_labels(
+      columns = `n (%)`
+    )
+  )
+
+illness_category_table
+
+```
+
+
+
+
+# Pre-existing co-morbidities by illness category
+
+The three most frequently documented pre-existing conditions are presented for each recorded illness category. Cases with missing or unknown illness category are excluded from this stratified analysis. Counts refer to documented positive conditions, rather than confirmed prevalence among all cases.
+```{r illness-category-x-commonest-co-morbidities, echo=TRUE}
+
+comorb_vars <- c(
+  "sepsis.factor", 
+  "hypotension.factor", 
+  "metastatic_hematological_mal.factor", 
+  "hepatic_insufficiency.factor", 
+  "renal_insufficiency.factor", 
+  "vad.factor", 
+  "car_defibrillator.factor"
+)
+
+comorb_names <- c(
+  sepsis.factor = "Sepsis",
+  hypotension.factor = "Hypotension",
+  metastatic_hematological_mal.factor = "Metastatic or Hematological Malignancy",
+  hepatic_insufficiency.factor = "Hepatic Insufficiency",
+  renal_insufficiency.factor = "Renal Insufficiency",
+  vad.factor = "Ventricular Assist Device in situ at the time of arrest",
+  car_defibrillator.factor = "Cardioverter-defibrillator in situ at the time of arrest"
+)
+
+top3_table_data <- baseline_analysis %>%
+  filter(!is.na(illness_cat.factor), illness_cat.factor != "Unknown") %>%
+  select(illness_cat.factor, all_of(comorb_vars)) %>%
+  pivot_longer(
+    cols = all_of(comorb_vars),
+    names_to = "comorbidity",
+    values_to = "value"
+  ) %>%
+  filter(value %in% c("Yes", "Internal cardioverter defibrillator", "External cardioverter defibrillator")) %>%
+  mutate(`Pre-existing Condition` = comorb_names[comorbidity]) %>%
+  group_by(illness_cat.factor, `Pre-existing Condition`) %>%
+  summarise(n = n(), .groups = "drop") %>%
+  group_by(illness_cat.factor) %>%
+  slice_max(n, n = 3, with_ties = FALSE) %>%  # Retain three most frequent conditions
+  ungroup() %>%
+  rename(`Illness Category` = illness_cat.factor) %>%
+  select(`Illness Category`, `Pre-existing Condition`, n)
+
+#table formatting
+top3_gt_table <- top3_table_data %>%
+  gt(groupname_col = "Illness Category") %>%
+  tab_caption(
+    md("**Most Prevalent Pre-existing Medical Conditions by Illness Category**")
+  ) %>%
+  cols_align(
+    align = "left",
+    columns = c(`Pre-existing Condition`)
+  ) %>%
+  cols_align(
+    align = "center",
+    columns = c(n)
+  ) %>%
+  tab_options(
+    table.font.size = px(11),
+    heading.title.font.size = px(13),
+    row_group.font.weight = "bold"
+  ) %>%
+  tab_footnote(
+    footnote = "Top three most common pre-existing medical conditions are shown for each illness category.",
+    locations = cells_column_labels(columns = n)
+  )
+
+top3_gt_table
+
+```
+
+
+
+
+# Baseline CPC score
+```{r baseline-cpc, echo=TRUE}
+
+#recoding 'Unknown' combining with NA
+baseline_analysis <- baseline_analysis %>%
+  mutate(
+    cpc_before_plot =
+      fct_na_value_to_level(cpc_before.factor, level = "Not recorded") %>%
+      fct_recode("Not recorded" = "Unknown") %>%
+      fct_relevel("CPC 1", "CPC 2", "CPC 3", "CPC 4", "Not recorded")
+  )
+
+
+cpc_summary <- baseline_analysis %>%
+  count(cpc_before_plot) %>%
+  mutate(
+    percent = n / sum(n),
+    `n (%)` = paste0(n, " (", percent(percent, accuracy = 0.1), ")")
+  ) %>%
+  rename(`Pre-arrest CPC score` = cpc_before_plot) %>%
+  select(`Pre-arrest CPC score`, n, `n (%)`)
+
+#not recorded count
+not_recorded_count <- cpc_summary %>%
+  filter(`Pre-arrest CPC score` == "Not recorded") %>%
+  pull(n)
+
+#table formatting
+baseline_cpc_table <- cpc_summary %>%
+  select(-n) %>%
+  gt() %>%
+  tab_header(
+    title = md("**Pre-arrest Cerebral Performance Category (CPC)**")
+  ) %>%
+  cols_align(
+    align = "left",
+    columns = c(`Pre-arrest CPC score`)
+  ) %>%
+  cols_align(
+    align = "center",
+    columns = c(`n (%)`)
+  ) %>%
+  tab_options(
+    table.font.size = px(11)
+  ) %>%
+  tab_footnote(
+    footnote = paste0(
+      "Pre-arrest CPC score was not recorded for ",
+      not_recorded_count,
+      " patients."
+    ),
+    locations = cells_column_labels(columns = c(`n (%)`))
+  )
+
+baseline_cpc_table
+
+```
+
+
+
+# Time of Cardiac Arrest
+```{r time-of-cardiac-arrest, echo=TRUE}
+
+#event datetime to POSIXct
+baseline_analysis <- baseline_analysis %>%
+  mutate(
+    d_t_event = parse_time(d_t_event)
+  )
+
+#creating day/night variable
+baseline_analysis <- baseline_analysis %>%
+  mutate(
+    time_of_CA = case_when(
+      hour(d_t_event) >= 6 & hour(d_t_event) < 18 ~ "Daytime (06:00-17:59)",
+      hour(d_t_event) >= 18 | hour(d_t_event) < 6 ~ "Nighttime (18:00-05:59)",
+      TRUE ~ NA_character_
+    ),
+    time_of_CA = fct_na_value_to_level(factor(time_of_CA), level = "Not Recorded")
+  )
+#summary
+time_of_CA_summary <- baseline_analysis %>%
+  count(time_of_CA) %>%
+  mutate(
+    percent = n / sum(n),
+    `n (%)` = paste0(n, " (", percent(percent, accuracy = 0.1), ")")
+  ) %>%
+  rename(`Time of Cardiac Arrest` = time_of_CA) %>%
+  select(`Time of Cardiac Arrest`, `n (%)`)
+ #day/night table
+time_of_CA_gt <- time_of_CA_summary %>%
+  gt() %>%
+  tab_header(title = md("**Time of Cardiac Arrest (Day vs Night)**")) %>%
+  cols_align(align = "left", columns = c(`Time of Cardiac Arrest`)) %>%
+  cols_align(align = "center", columns = c(`n (%)`)) %>%
+  tab_options(table.font.size = px(11))
+time_of_CA_gt
+
+```
+
+
+
+# Occurrence of Cardiac Arrest (Weekday/Weekend)
+```{r occurance-of-cardiac-arrest, echo=TRUE}
+baseline_analysis <- baseline_analysis %>%
+  mutate(
+    day_of_week = wday(d_t_event),
+    weekday_weekend = case_when(
+      day_of_week %in% c(1, 7) ~ "Weekend",
+      day_of_week %in% 2:6 ~ "Weekday",
+      TRUE ~ NA_character_
+    ),
+    weekday_weekend = fct_na_value_to_level(factor(weekday_weekend), level = "Not Recorded")
+  )
+#summary
+weekday_summary <- baseline_analysis %>%
+  count(weekday_weekend) %>%
+  mutate(
+    percent = n / sum(n),
+    `n (%)` = paste0(n, " (", percent(percent, accuracy = 0.1), ")")
+  ) %>%
+  rename(`Day of Event` = weekday_weekend) %>%
+  select(`Day of Event`, `n (%)`)
+#Weekday/Weekend table
+weekday_gt <- weekday_summary %>%
+  gt() %>%
+  tab_header(title = md("**Day of Cardiac Arrest: Weekday vs Weekend**")) %>%
+  cols_align(align = "left", columns = c(`Day of Event`)) %>%
+  cols_align(align = "center", columns = c(`n (%)`)) %>%
+  tab_options(table.font.size = px(11))
+weekday_gt
+```
+
+
+
+# Vital signs Recorded
+```{r vital-signs-recorded, echo=TRUE}
+
+vital_signs_vars <- c("hr_2", "sbp", "rr", "oxygen_saturation", "temperature", "conscious_level")
+
+#counting nonmissing vitals
+vital_signs_summary <- baseline_analysis %>%
+  select(all_of(vital_signs_vars)) %>%
+  summarise(across(everything(), ~ sum(!is.na(.)))) %>%
+  pivot_longer(everything(), names_to = "Vital_Sign", values_to = "n") %>%
+  mutate(
+    `Vital Sign` = case_when(
+      Vital_Sign == "hr_2" ~ "Heart Rate (HR)",
+      Vital_Sign == "sbp" ~ "Systolic Blood Pressure (SBP)",
+      Vital_Sign == "rr" ~ "Respiratory Rate (RR)",
+      Vital_Sign == "oxygen_saturation" ~ "SpO₂ (Oxygen Saturation)",
+      Vital_Sign == "temperature" ~ "Temperature",
+      Vital_Sign == "conscious_level" ~ "Conscious Level"
+    ),
+    percent = n / nrow(baseline_analysis),
+    `n (%)` = paste0(n, " (", percent(percent, accuracy = 0.1), ")")
+  ) %>%
+  select(`Vital Sign`, `n (%)`)
+
+#calculating documentation completeness
+baseline_analysis <- baseline_analysis %>%
+  mutate(
+    vitals_complete = factor(if_else(
+      !is.na(hr_2) & !is.na(sbp) & !is.na(rr) &
+      !is.na(oxygen_saturation) & !is.na(temperature) & !is.na(conscious_level),
+      "Complete",
+      "Incomplete"
+    ), levels = c("Complete", "Incomplete"))
+  )
+
+vitals_complete_summary <- baseline_analysis %>%
+  count(vitals_complete, .drop = FALSE) %>%
+  mutate(percent = n / sum(n))
+
+#table formatting
+vital_signs_table <- vital_signs_summary %>%
+  gt() %>%
+  tab_header(
+    title = md("**Vital Signs Documentation Proximate to Cardiac Arrest**")
+  ) %>%
+  cols_align(
+    align = "left",
+    columns = c(`Vital Sign`)
+  ) %>%
+  cols_align(
+    align = "center",
+    columns = c(`n (%)`)
+  ) %>%
+  tab_options(
+    table.font.size = px(11),
+    heading.title.font.size = px(13)
+  ) %>%
+  tab_footnote(
+    footnote = paste0(
+      "Complete documentation (all six vital signs recorded) was available for ",
+      vitals_complete_summary$n[vitals_complete_summary$vitals_complete == "Complete"],
+      " patients (",
+      percent(vitals_complete_summary$percent[vitals_complete_summary$vitals_complete == "Complete"], accuracy = 0.1),
+      "). Incomplete documentation for ",
+      vitals_complete_summary$n[vitals_complete_summary$vitals_complete == "Incomplete"],
+      " patients (",
+      percent(vitals_complete_summary$percent[vitals_complete_summary$vitals_complete == "Incomplete"], accuracy = 0.1),
+      ")."
+    ),
+    locations = cells_column_labels(
+      columns = c(`n (%)`)
+    )
+  )
+
+vital_signs_table
+
+```
+
+
+
+# Was the hospital resuscitation team activated?
+```{r resuscitation-team-analysis, echo=TRUE}
+baseline_analysis <- baseline_analysis %>%
+  mutate(
+    resuscitation_team_called.factor = factor(
+      resuscitation_team_called,
+      levels = c("1", "2", "3"),
+      labels = c("Unknown", "No", "Yes")
+    )
+  )
+
+#not recorded (unknown+NA)
+baseline_analysis <- baseline_analysis %>%
+  mutate(
+    resuscitation_team_called_report =
+      fct_na_value_to_level(resuscitation_team_called.factor, level = "Not recorded") %>%
+      fct_recode(
+        "Not recorded" = "Unknown"
+      )
+  )
+
+#sorting
+baseline_analysis <- baseline_analysis %>%
+  mutate(
+    resuscitation_team_called_report =
+      fct_relevel(
+        resuscitation_team_called_report,
+        "Yes", "No", "Not recorded"
+      )
+  )
+
+#summary
+resuscitation_team_summary <- baseline_analysis %>%
+  count(resuscitation_team_called_report) %>%
+  mutate(
+    percent = n / sum(n),
+    `n (%)` = paste0(
+      n, " (", percent(percent, accuracy = 0.1), ")"
+    )
+  ) %>%
+  select(
+    `Hospital- wide resuscitation team activated?` =
+      resuscitation_team_called_report,
+    `n (%)`
+  )
+
+#table formatting
+resuscitation_team_table <- resuscitation_team_summary %>%
+  gt() %>%
+  tab_header(
+    title = md("**Hospital-wide Resuscitation Team Activation**")
+  ) %>%
+  cols_align(
+    align = "left",
+    columns = c(`Hospital- wide resuscitation team activated?`)
+  ) %>%
+  cols_align(
+    align = "center",
+    columns = c(`n (%)`)
+  ) %>%
+  tab_options(
+    table.font.size = px(11),
+    heading.title.font.size = px(13)
+  )
+
+resuscitation_team_table
+
+
+```
+
+
+
+# Initial Rhythms Analysis
+```{r initial-rhythms-analysis, echo=TRUE}
+
+N_total <- nrow(baseline_analysis)
+
+initial_rhythm_table_data <- baseline_analysis %>%
+  mutate(
+    rhythm_clean = fct_na_value_to_level(initial_rhythm.factor, level = "Not recorded"),
+    rhythm_group = case_when(
+      rhythm_clean %in% c(
+        "VF (Ventricular Fibrillation)",
+        "Pulseless VT (Pulseless Ventricular Tachycardia)",
+        "Shockable (AED)"
+      ) ~ "Shockable rhythm",
+      rhythm_clean %in% c(
+        "Asystole",
+        "PEA (Pulseless Electrical Activity)",
+        "Bradycardia"
+      ) ~ "Non-shockable rhythm",
+      rhythm_clean %in% c("Unknown", "Not recorded") ~ "Not recorded",
+      TRUE ~ "Other"
+    )
+  )
+
+#counting
+group_rows <- initial_rhythm_table_data %>%
+  group_by(rhythm_group) %>%
+  summarise(n = n(), .groups = "drop") %>%
+  mutate(
+    `Initial Rhythm` = rhythm_group,
+    `n (%)` = paste0(n, " (", percent(n / N_total, accuracy = 0.1), ")")
+  ) %>%
+  select(`Initial Rhythm`, `n (%)`)
+
+
+detail_rows <- initial_rhythm_table_data %>%
+  count(rhythm_group, rhythm_clean, name = "n") %>%
+  mutate(
+    `Initial Rhythm` = rhythm_clean,
+    `n (%)` = paste0(n, " (", percent(n / N_total, accuracy = 0.1), ")")
+  ) %>%
+  select(rhythm_group, `Initial Rhythm`, `n (%)`)
+
+#sorting
+final_initial_rhythm_table <- bind_rows(
+  group_rows %>% filter(`Initial Rhythm` == "Shockable rhythm"),
+  detail_rows %>% filter(rhythm_group == "Shockable rhythm"),
+  group_rows %>% filter(`Initial Rhythm` == "Non-shockable rhythm"),
+  detail_rows %>% filter(rhythm_group == "Non-shockable rhythm"),
+  group_rows %>% filter(`Initial Rhythm` == "Other"),
+  group_rows %>% filter(`Initial Rhythm` == "Not recorded")
+) %>%
+  select(`Initial Rhythm`, `n (%)`)
+
+#table formatting
+initial_rhythm_table <- final_initial_rhythm_table %>%
+  gt() %>%
+  tab_header(
+    title = md("**Initial Rhythm at the Time of Cardiac Arrest**")
+  ) %>%
+  cols_align(
+    align = "left",
+    columns = c(`Initial Rhythm`)
+  ) %>%
+  cols_align(
+    align = "center",
+    columns = c(`n (%)`)
+  ) %>%
+  tab_options(
+    table.font.size = px(11),
+    heading.title.font.size = px(13)
+  ) %>%
+tab_style(
+  style = cell_text(weight = "bold"),
+  locations = cells_body(
+    rows = `Initial Rhythm` %in% c(
+      "Shockable rhythm",
+      "Non-shockable rhythm","Not recorded"
+    )
+  )
+)
+  
+initial_rhythm_table
+
+```
+# Data Cleaning - Follow-up
+```{r data-cleaning_followup_arm, echo=TRUE}
+followup_raw <- patient_data %>% filter(redcap_event_name == "followup_arm_1")
+followup_unique <- latest_followup(ihca)
+stopifnot(!anyDuplicated(followup_unique$record_id),
+          all(followup_unique$record_id %in% baseline_data$record_id))
+```
+
+```{r missing-fu, echo=TRUE, include=FALSE}
+missing_ids <- setdiff(
+  ihca %>% filter(redcap_event_name == "procedure_arm_1") %>% pull(record_id),
+   followup_unique %>% pull(record_id)
+ )
+stopifnot(length(missing_ids) == N_total - nrow(followup_unique))
+```
+Of the `r N_total` fictional cases in the Procedure Arm, `r nrow(followup_unique)` unique cases were captured in the Follow-up Arm. The difference of `r length(missing_ids)` records represents cases where follow-up was not initialised. During cleaning, `r nrow(followup_raw) - nrow(followup_unique)` duplicate repeat instances were reconciled to ensure each case is counted only once. All procedure records were retained for analyses requiring the full cohort.
+
+
+# Key Resuscitation Process Measures
+```{r key-process-measures-table, echo=TRUE}
+#join latest follow-up to the procedure cohort
+rosc_join_temp <- baseline_analysis %>%
+  select(-rosc_achieved.factor, -discharge.factor) %>%
+  left_join(followup_unique %>% select(record_id, rosc_achieved.factor, discharge.factor), by = "record_id")
+stopifnot(nrow(rosc_join_temp) == N_total, !anyDuplicated(rosc_join_temp$record_id))
+#calculate counts using measure-specific eligibility
+measure <- function(label, eligible, status) {
+  eligible <- eligible %in% TRUE
+  documented <- !is.na(status)
+  n <- sum(eligible & status %in% TRUE)
+  d <- sum(eligible & documented)
+  n_eligible <- sum(eligible)
+  n_undocumented <- sum(eligible & !documented)
+  tibble(Measure = label, n = n, denominator = d,
+         eligible = n_eligible, undocumented = n_undocumented,
+         `n / N (%)` = paste0(n, " / ", d, " (", pct_known(n, d), ")"))
+}
+yes_no <- function(x) ifelse(known(x), x == "Yes", NA)
+#airway coding: any selected = Yes; all documented zeros = No
+any_checked <- function(x) {
+  x <- as.matrix(x)
+  ifelse(rowSums(x == 1, na.rm = TRUE) > 0, TRUE,
+         ifelse(rowSums(is.na(x)) == 0, FALSE, NA))
+}
+b <- baseline_analysis
+j <- rosc_join_temp
+all_cases <- rep(TRUE, N_total)
+process_measures <- bind_rows(
+  measure("Defibrillation (AED-classified shockable rhythm)", b$initial_rhythm.factor %in% RHYTHMS[3], yes_no(b$aed_used.factor)),
+  measure("Adrenaline (asystole or PEA)", b$initial_rhythm.factor %in% RHYTHMS[4:5], yes_no(b$adrenaline_given.factor)),
+  measure("Intubation", all_cases, any_checked(b[paste0("airway_interventions___", 5:6)])),
+  measure("Bag-mask ventilation", all_cases, any_checked(b["airway_interventions___3"])),
+  measure("Advanced airway", all_cases, any_checked(b[paste0("airway_interventions___", 4:6)])),
+  measure("ROSC among documented CPR recipients", j$chest_compression.factor %in% "Yes", yes_no(j$rosc_achieved.factor)),
+  measure("ROSC (VF or pulseless VT)", j$initial_rhythm.factor %in% RHYTHMS[1:2], yes_no(j$rosc_achieved.factor))
+)
+stopifnot(all(process_measures$n <= process_measures$denominator),
+          all(process_measures$denominator + process_measures$undocumented == process_measures$eligible))
+process_measures %>% select(Measure, eligible, undocumented, `n / N (%)`) %>%
+  gt() %>% tab_header(title = md("**Key Resuscitation Process Measures**")) %>%
+  cols_label(eligible = "Eligible records", undocumented = "Unknown / missing") %>%
+  tab_source_note("N is the number of eligible records with known intervention or outcome status. AED, asystole/PEA and VF/pVT subsets retain the original operational definitions.")
+```
+
+
+
+```{r key-process-dynamic-narrative, echo=TRUE, results="asis"}
+#dynamic narrative text
+pm <- process_measures
+measure_text <- function(i) {
+  paste0(pm$n[i], " of ", pm$denominator[i], " (", pct_known(pm$n[i], pm$denominator[i]), ")")
+}
+narrative_text <- glue(
+  "In this synthetic cohort of {N_total} cases, ",
+  "{measure_text(1)} with a shockable rhythm (AED) and documented defibrillation status received defibrillation. ",
+  "{measure_text(2)} with asystole or PEA and documented adrenaline status received adrenaline. ",
+  "Among cases with the relevant airway information recorded, {measure_text(3)} were intubated, ",
+  "{measure_text(4)} received bag-mask ventilation, and {measure_text(5)} received advanced airway interventions ",
+  "(supraglottic airway, tracheal tube or surgical airway). ",
+  "Airway interventions reflect the first airway device recorded during resuscitation in the synthetic coding convention. ",
+  "Of the cases who received CPR and had a documented ROSC outcome, {measure_text(6)} achieved ROSC. ",
+  "Among cases with VF or pulseless VT and documented ROSC status, {measure_text(7)} achieved ROSC. ",
+  "Missing or unknown intervention and outcome data were excluded from the respective denominators, ",
+  "as shown in the table."
+)
+cat(narrative_text)
+```
+
+
+
+# Duration of Resuscitation
+```{r calculating-resus-dur, echo=TRUE}
+#join start and latest stop timestamps; retain all procedure records
+start_tab <- baseline_data %>% select(record_id, d_t_event)
+stop_tab <- followup_unique %>% select(record_id, cpr_date_time_2, rosc_achieved.factor,
+                                        synthetic_death_time, synthetic_discharge_time) %>%
+  mutate(has_followup = TRUE)
+analysis_ready <- left_join(start_tab, stop_tab, by = "record_id") %>%
+  mutate(start_dt = parse_time(d_t_event), stop_dt = parse_time(cpr_date_time_2),
+         death_dt = parse_time(synthetic_death_time), discharge_dt = parse_time(synthetic_discharge_time),
+         duration_mins = as.numeric(difftime(stop_dt, start_dt, units = "mins")),
+         stop_equals_death = !is.na(stop_dt) & !is.na(death_dt) & stop_dt == death_dt,
+         stop_equals_discharge = !is.na(stop_dt) & !is.na(discharge_dt) & stop_dt == discharge_dt,
+         over_24_hours = !is.na(duration_mins) & duration_mins > 1440,
+         passes_duration_rule = !is.na(duration_mins) & duration_mins > 0 & duration_mins <= 480,
+         reason = case_when(is.na(has_followup) ~ "No follow-up",
+                            is.na(d_t_event) ~ "Missing start", is.na(start_dt) ~ "Invalid start",
+                            is.na(cpr_date_time_2) ~ "Missing stop", is.na(stop_dt) ~ "Invalid stop",
+                            duration_mins <= 0 ~ "Non-positive duration", duration_mins > 480 ~ "Above 480 minutes",
+                            TRUE ~ "Within duration rule"))
+stopifnot(nrow(analysis_ready) == N_total, !anyDuplicated(analysis_ready$record_id))
+#compare calculated durations and flags with validation audit
+reference_audit <- read.csv("data/synthetic_duration_audit.csv", stringsAsFactors = FALSE)
+reference_audit <- reference_audit[match(analysis_ready$record_id, reference_audit$record_id), ]
+stopifnot(identical(analysis_ready$record_id, reference_audit$record_id),
+          isTRUE(all.equal(analysis_ready$duration_mins, reference_audit$duration_minutes)),
+          identical(analysis_ready$passes_duration_rule, reference_audit$passes_duration_rule),
+          identical(analysis_ready$reason, reference_audit$reason),
+          identical(analysis_ready$stop_equals_death, reference_audit$stop_equals_death),
+          identical(analysis_ready$stop_equals_discharge, reference_audit$stop_equals_discharge),
+          identical(analysis_ready$over_24_hours, reference_audit$over_24_hours))
+```
+
+
+## Data Quality Audit
+
+Before analysing the clinical outcomes, a data integrity audit was conducted on the timestamps recorded for resuscitation. The following data-entry and documentation issues were represented in the synthetic dataset:
+
+1. **Zero-duration records:** Cases where the start and stop times are identical, preventing duration analysis.
+2. **Negative or excessively long durations:** Cases where CPR stop precedes CPR start or the recorded duration exceeds the analytical limit. Durations exceeding 24 hours are flagged separately, as these may indicate administrative entry errors.
+3. **Missing or invalid timestamps:** Cases with absent follow-up or missing or malformed date-time entries.
+4. **Possible administrative timestamp discrepancies:** Cases where CPR stop time coincides with the time of hospital discharge or death declaration, as well as deliberately introduced 12-hour discrepancies.
+
+These records are flagged below for review. Only durations greater than zero and no greater than 480 minutes are included in the statistical summary, in accordance with the pilot analysis rule. Equality with a death or discharge timestamp alone does not establish an error; a short coincident duration may be legitimate. The duration limit is an analytical exclusion criterion, not a universal clinical threshold.
+
+```{r auditing-data-entry, echo=TRUE}
+analysis_ready %>% count(reason, name = "Records") %>%
+  mutate(`Percent of cohort` = pct_known(Records, N_total)) %>% gt() %>%
+  tab_header(title = "Duration data quality: reasons for inclusion and exclusion")
+quality_issues <- analysis_ready %>%
+  filter(!passes_duration_rule | stop_equals_death | stop_equals_discharge) %>%
+  select(record_id, d_t_event, cpr_date_time_2, synthetic_death_time,
+         synthetic_discharge_time, duration_mins, reason,
+         stop_equals_death, stop_equals_discharge, over_24_hours) %>%
+  arrange(desc(duration_mins))
+quality_issues %>% gt() %>% tab_header(title = "Synthetic timestamp review flags") %>%
+  cols_label(record_id = "Synthetic ID", d_t_event = "Start", cpr_date_time_2 = "Stop",
+             synthetic_death_time = "Death time", synthetic_discharge_time = "Discharge time",
+             duration_mins = "Minutes", reason = "Duration rule", stop_equals_death = "Equals death",
+             stop_equals_discharge = "Equals discharge", over_24_hours = ">24 hours") %>%
+  fmt_number(columns = duration_mins, decimals = 0)
+```
+
+
+
+The following table summarises the duration of resuscitation efforts for the synthetic cohort, stratified by ROSC outcome. Only resuscitations with valid, non-zero durations up to 8 hours were included. Median and interquartile range (IQR) are used to describe the duration, as these measures are less affected by outliers than the mean. ROSC status is distinct from survival to discharge.
+
+
+```{r duration-of-resus-cleaned, echo=TRUE}
+
+resus_results <- analysis_ready %>%
+  filter(passes_duration_rule) %>%
+  mutate(rosc_group = case_when(
+    rosc_achieved.factor == "Yes" ~ "ROSC achieved",
+    rosc_achieved.factor == "No"  ~ "ROSC not achieved",
+    rosc_achieved.factor == "Unknown" | is.na(rosc_achieved.factor) ~ "Not Recorded",
+    TRUE ~ "Not Recorded"
+  )) %>%
+  
+  mutate(rosc_group = factor(rosc_group, levels = c(
+    "ROSC achieved", 
+    "ROSC not achieved", 
+    "Not Recorded"
+  )))
+
+#calculating
+resus_table_data <- resus_results %>%
+  group_by(rosc_group) %>%
+  summarise(
+    n = n(),
+    Median = median(duration_mins, na.rm = TRUE),
+    Q1 = quantile(duration_mins, 0.25, na.rm = TRUE),
+    Q3 = quantile(duration_mins, 0.75, na.rm = TRUE),
+    Min = min(duration_mins, na.rm = TRUE),
+    Max = max(duration_mins, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  # Format summary
+  arrange(rosc_group) %>%
+  mutate(
+    `IQR (25-75)` = paste0(round(Q1, 1), " - ", round(Q3, 1))
+  ) %>%
+  select(rosc_group, n, Median, `IQR (25-75)`, Min, Max)
+
+#table formatting
+resus_table_data %>%
+  gt() %>%
+  tab_header(
+    title = md("**Duration of Resuscitation by ROSC Status**"),
+    subtitle = paste0("Synthetic records meeting duration rule (N = ", nrow(resus_results), ")")
+  ) %>%
+  cols_label(
+    rosc_group = "Outcome",
+    n = "N",
+    Median = "Median (min)",
+    `IQR (25-75)` = "IQR",
+    Min = "Min",
+    Max = "Max"
+  ) %>%
+  cols_align(
+    align = "left",
+    columns = rosc_group
+  ) %>%
+  cols_align(
+    align = "center",
+    columns = c(n, Median, `IQR (25-75)`, Min, Max)
+  ) %>%
+  fmt_number(columns = c(Median, Min, Max), decimals = 1) %>%
+  tab_source_note(source_note = md(paste0(
+    "**Exclusion criteria:** ", N_total - nrow(resus_results), " of ", N_total,
+    " synthetic procedure records excluded for absent follow-up, missing/invalid timestamps, non-positive durations or durations >480 minutes."
+  ))) %>%
+  tab_options(
+    table.font.size = px(11),
+    heading.title.font.size = px(13),
+    table.width = pct(100)
+  )
+```
+
+
+## Interpretation
+
+In the pilot analysis, possible 12-hour discrepancies during data entry were considered, and there was concern that the CPR stop-time field may have been misunderstood as the time of hospital discharge or death declaration. The synthetic dataset includes corresponding scenarios to demonstrate this investigation. The following table identifies the deliberately introduced 12-hour discrepancies using the scenario manifest; the hypothetical alternative durations illustrate the effect of a 12-hour shift and are not used to replace the recorded timestamps.
+
+```{r twelve-hour-discrepancies, echo=TRUE}
+#identify simulated 12-hour entry discrepancies
+manifest <- read.csv("data/synthetic_validation_manifest.csv", stringsAsFactors = FALSE)
+shift_cases <- manifest %>% filter(issue %in% c("plus_12h", "minus_12h")) %>%
+  select(record_id, issue) %>%
+  inner_join(analysis_ready %>% select(record_id, d_t_event, cpr_date_time_2, duration_mins), by = "record_id") %>%
+  mutate(shift = if_else(issue == "plus_12h", 720, -720),
+         alternative = duration_mins - shift)
+stopifnot(nrow(shift_cases) == 2, all(shift_cases$alternative == 25))
+shift_cases %>% select(-issue) %>% gt() %>%
+  tab_header(title = "Illustration of 12-hour timestamp discrepancies") %>%
+  cols_label(record_id = "Synthetic ID", d_t_event = "Start", cpr_date_time_2 = "Recorded stop",
+             duration_mins = "Recorded duration (min)", shift = "Introduced shift (min)",
+             alternative = "Simulated duration without shift (min)") %>%
+  tab_source_note("The shifts are known from the synthetic scenario design. No correction is inferred from clinical duration alone.")
+```
+
+For clinical registry data, the original source documentation would need to be reviewed before correcting such discrepancies. Short coincident stop/death timestamps and valid midnight crossings are not excluded solely on these grounds.
+
+
+# Primary Cause of Cardiac Arrest
+```{r cause-of-cardiac-arrest, echo=TRUE}
+#filtering
+CA_cause_analysis <- baseline_analysis %>%
+  mutate(
+    CA_cause_display = case_when(
+      as.character(synthetic_cause_of_arrest.factor) == "Unknown" ~ "Not recorded",
+      is.na(synthetic_cause_of_arrest.factor) ~ "Not recorded",
+      TRUE ~ as.character(synthetic_cause_of_arrest.factor)
+    ),
+    #sorting
+    CA_cause_display = factor(CA_cause_display, levels = c(setdiff(ARREST_CAUSES, "Unknown"), "Not recorded"))
+  )
+#summarizing
+CA_summary <- CA_cause_analysis %>%
+  group_by(CA_cause_display, .drop = FALSE) %>%
+  summarise(n = n(), .groups = "drop") %>%
+  mutate(
+    total_n = sum(n),
+    percent_val = n / total_n,
+    formatted_pct = case_when(
+      n == 0 ~ "0.0%",
+      percent_val < 0.01 ~ "<1%",
+      TRUE ~ scales::percent(percent_val, accuracy = 0.1)
+    ),
+    `n (%)` = paste0(n, " (", formatted_pct, ")")
+  ) %>%
+  select(CA_cause_display, `n (%)`) %>%
+  rename(`Primary Cause of Cardiac Arrest` = CA_cause_display)
+
+#table formatting
+CA_cause_table <- CA_summary %>%
+  gt() %>%
+  tab_header(
+    title = md("**Primary Cause of Cardiac Arrest**")
+  ) %>%
+  tab_footnote(
+    footnote = "Cases with 'Unknown' or missing (NA) values were categorized as 'Not recorded'.",
+    locations = cells_column_labels(columns = `Primary Cause of Cardiac Arrest`)
+  ) %>%
+  cols_align(align = "left", columns = `Primary Cause of Cardiac Arrest`) %>%
+  cols_align(align = "center", columns = `n (%)`) %>%
+  tab_options(
+    table.font.size = px(11),
+    heading.title.font.size = px(13),
+    table.width = pct(100)
+  )
+CA_cause_table
+```
+
+# Primary Cause of Death
+```{r primary-cause-of-death, echo=TRUE}
+#filtering
+death_analysis_data <- followup_unique %>%
+  filter(discharge.factor == "No")
+
+#summarizing
+death_summary <- death_analysis_data %>%
+  mutate(
+    death_cause_display = case_when(
+      is.na(cause_of_death.factor) | cause_of_death.factor == "Unknown" ~ "Not recorded",
+      TRUE ~ as.character(cause_of_death.factor)
+    ),
+    death_cause_display = factor(death_cause_display, levels = c(
+      "Sudden Cardiac Death",
+      "Refractory Hemodynamic Shock",
+      "Respiratory Failure",
+      "Neurological Withdrawal of Life-Sustaining Treatment",
+      "Comorbid Withdrawal of Life-Sustaining Treatment",
+      "Not recorded"
+    ))
+  ) %>%
+  group_by(death_cause_display, .drop = FALSE) %>%
+  summarise(n = n(), .groups = "drop") %>%
+  mutate(
+    percent_val = n / sum(n),
+    `n (%)` = paste0(n, " (", scales::percent(percent_val, accuracy = 0.1), ")")
+  )
+
+#table formatting
+death_cause_table <- death_summary %>%
+  select(death_cause_display, `n (%)`) %>%
+  gt() %>%
+  tab_header(
+    title = md("**Primary Cause of Death**"),
+    subtitle = paste0("Synthetic cases with documented non-survival (N = ", nrow(death_analysis_data), ")")
+  ) %>%
+  cols_label(death_cause_display = "Cause of Death") %>%
+  tab_footnote(
+    footnote = "'Not recorded' includes both missing values (NA) and entries marked as 'Unknown' for non-surviving patients.",
+    locations = cells_column_labels(columns = death_cause_display)
+  ) %>%
+  tab_options(
+    table.font.size = px(11),
+    table.width = pct(100)
+  )
+
+death_cause_table
+```
+
+
+
+# Initial diagnostic ECG and subsequent coronary interventions
+
+The following table describes the initial diagnostic ECG and subsequent coronary reperfusion interventions among cases where ROSC was achieved. Missing and unknown entries are grouped as Not recorded.
+```{r post-resus-ECG-and-interventions, echo=TRUE}
+
+rosc_ids <- followup_unique %>%
+  filter(rosc_achieved.factor == "Yes") %>%
+  pull(record_id)
+
+#extracting
+rosc_care_analysis <- ihca %>%
+  filter(record_id %in% rosc_ids & redcap_event_name == "procedure_arm_1") %>%
+  mutate(
+    #recoding for not recorded
+    ecg_display = forcats::fct_na_value_to_level(ecg_interpretation.factor, "Not recorded") %>%
+                  forcats::fct_recode("Not recorded" = "Unknown"),
+    
+    reperfusion_display = forcats::fct_na_value_to_level(reperfusion_attempted.factor, "Not recorded") %>%
+                          forcats::fct_recode("Not recorded" = "Unknown")
+  )
+
+#table formatting
+rosc_care_table <- rosc_care_analysis %>%
+  select(ecg_display, reperfusion_display) %>%
+  tbl_summary(
+    type = everything() ~ "categorical",
+    label = list(
+      ecg_display ~ "Initial Post-ROSC ECG Interpretation",
+      reperfusion_display ~ "Coronary Reperfusion Attempted"
+    ),
+    missing = "no"
+  ) %>%
+  modify_header(label ~ "**Post-Resuscitation Measure**") %>%
+  as_gt() %>%
+  gt::tab_header(
+    title = md("**Post-Resuscitation Care in Patients with ROSC**")
+  ) %>%
+  
+  gt::tab_style(
+    style = gt::cell_text(weight = "bold"),
+    locations = gt::cells_body(
+      columns = label,
+      rows = label %in% c("Initial Post-ROSC ECG Interpretation", "Coronary Reperfusion Attempted")
+    )
+  ) %>%
+  gt::tab_style(
+    style = gt::cell_borders(sides = "top", color = "grey40", weight = px(1.5)),
+    locations = gt::cells_body(
+      columns = everything(),
+      rows = label %in% c("Initial Post-ROSC ECG Interpretation", "Coronary Reperfusion Attempted")
+    )
+  ) %>%
+  
+  gt::tab_options(
+    table.font.size = px(11),
+    heading.title.font.size = px(13),
+    table.width = pct(100)
+  )
+
+rosc_care_table
+```
+
+
+
+# Survivor Clinical Profile
+```{r survivor-analysis-joined, echo=TRUE}
+
+#fu arm var
+survivors_base <- followup_unique %>%
+  filter(discharge.factor == "Yes") %>%
+  select(record_id, cpc_score.factor)
+
+#proc arm var
+arrest_details <- ihca %>%
+  filter(redcap_event_name == "procedure_arm_1") %>%
+  select(record_id, d_t_event, sepsis.factor, hypotension.factor, 
+         renal_insufficiency.factor, hepatic_insufficiency.factor, 
+         metastatic_hematological_mal.factor, vad.factor, 
+         car_defibrillator.factor, initial_rhythm.factor)
+survivor_pilot_data <- survivors_base %>%
+  left_join(arrest_details, by = "record_id") %>%
+  mutate(
+    #recode missing and Unknown for survivor summary
+    across(
+      c(sepsis.factor, hypotension.factor, renal_insufficiency.factor, 
+        hepatic_insufficiency.factor, metastatic_hematological_mal.factor, 
+        vad.factor, initial_rhythm.factor, cpc_score.factor),
+      ~ {
+        x <- as.character(.x)
+        x <- ifelse(is.na(x) | x == "Unknown", "Not Recorded", x)
+        factor(x) %>% fct_relevel("Not Recorded", after = Inf)
+      }
+    ),
+    #combining cardioverter
+    icd_combined = case_when(
+      car_defibrillator.factor %in% c("Internal cardioverter defibrillator", "External cardioverter defibrillator") ~ "Yes",
+      car_defibrillator.factor == "No" ~ "No",
+      TRUE ~ "Not Recorded"
+    ) %>% factor() %>% fct_relevel("Not Recorded", after = Inf),
+    
+    #time of CA
+    hour = hour(parse_time(d_t_event)),
+    time_of_arrest = case_when(
+      is.na(hour) ~ "Not Recorded",
+      hour >= 6 & hour < 18 ~ "Daytime (06:00-17:59)",
+      TRUE ~ "Nighttime (18:00-05:59)"
+    ) %>% factor(levels = c("Daytime (06:00-17:59)",
+                            "Nighttime (18:00-05:59)", "Not Recorded"))
+  )
+
+#t1
+t1 <- survivor_pilot_data %>%
+  select(sepsis.factor, hypotension.factor, renal_insufficiency.factor, 
+         hepatic_insufficiency.factor, metastatic_hematological_mal.factor, 
+         vad.factor, icd_combined) %>%
+  tbl_summary(
+    type = everything() ~ "categorical",
+    label = list(
+      sepsis.factor ~ "Sepsis",
+      hypotension.factor ~ "Hypotension",
+      renal_insufficiency.factor ~ "Renal Insufficiency",
+      hepatic_insufficiency.factor ~ "Hepatic Insufficiency",
+      metastatic_hematological_mal.factor ~ "Malignancy",
+      vad.factor ~ "Ventricular Assist Device",
+      icd_combined ~ "Cardioverter-defibrillator (Internal/External)"
+    ),
+    missing = "no"
+  ) %>%
+  modify_table_body(~ .x %>% filter(label != "No"))
+
+#sectioning
+t2 <- survivor_pilot_data %>% select(time_of_arrest) %>% 
+  tbl_summary(type = everything() ~ "categorical", label = list(time_of_arrest ~ "Arrest Time of Day"), missing = "no")
+
+t3 <- survivor_pilot_data %>% select(initial_rhythm.factor) %>% 
+  tbl_summary(type = everything() ~ "categorical", label = list(initial_rhythm.factor ~ "Initial Cardiac Rhythm"), missing = "no")
+
+t4 <- survivor_pilot_data %>% select(cpc_score.factor) %>% 
+  tbl_summary(type = everything() ~ "categorical", label = list(cpc_score.factor ~ "Neurological Status (CPC)"), missing = "no")
+
+#stacking
+final_pilot_table <- tbl_stack(
+  list(t1, t2, t3, t4),
+  group_header = c("Pre-existing Comorbidities", "Temporal Characteristics", 
+                   "Rhythm Analysis", "Neurological Outcomes")
+) %>%
+  modify_header(label ~ "**Characteristic**") %>%
+  as_gt() %>%
+  gt::tab_header(
+    title = md("**Survivor Profile & Data Capture**")
+  ) %>%
+  gt::tab_footnote(
+    footnote = paste0("Discharge status documented for ", sum(known(rosc_join_temp$discharge.factor)), " of ", N_total, " synthetic cases. Not Recorded includes missing and Unknown."),
+    locations = gt::cells_title(groups = "title")
+  ) %>%
+  gt::tab_options(
+    table.font.size = px(12),
+    row_group.font.weight = "bold",
+    table.width = pct(100)
+  )
+
+final_pilot_table
+
+```
+
+# Survival to Discharge Outcomes
+```{r tbl-cpc-stratified, echo=TRUE}
+
+#| label: tbl-cpc-stratified
+#| tbl-cap: "Neurological Status (CPC Score) Stratified by Survival Status"
+
+#stratifying
+stratified_outcome_data <- followup_unique %>%
+  mutate(
+    
+    survival_group = case_when(
+      discharge.factor == "Yes" ~ "Survivor",
+      discharge.factor == "No" ~ "Non-Survivor",
+      TRUE ~ "Unknown"
+    ),
+    
+    
+    cpc_status = case_when(
+      is.na(cpc_score.factor) | cpc_score.factor == "Unknown" ~ "Not Recorded",
+      TRUE ~ as.character(cpc_score.factor)
+    ),
+    cpc_status = factor(cpc_status) %>% 
+      fct_relevel("Normal", "Moderate Disability", "Severe Disability", 
+                  "Unconscious", "Brain Death", "Not Recorded")
+   ) %>% 
+  filter(survival_group != "Unknown")
+
+#table
+t_stratified_final <- stratified_outcome_data %>%
+  select(cpc_status, survival_group) %>%
+  tbl_summary(
+    by = survival_group,
+    type = cpc_status ~ "categorical",
+    label = list(cpc_status ~ ""), 
+    missing = "no"
+  ) %>%
+
+  #table formatting
+  modify_header(label ~ "**Neurological Status (CPC Score)**") %>%
+  modify_spanning_header(all_stat_cols() ~ "**Survival Status at Discharge**") %>%
+  as_gt() %>%
+  gt::tab_header(
+    title = md("**CPC Score by Survival Outcomes**")
+  ) %>%
+  gt::tab_footnote(
+    footnote = paste0("Discharge status documented for ", sum(known(rosc_join_temp$discharge.factor)), " of ", N_total, " synthetic cases. Not Recorded includes missing and Unknown CPC."),
+    locations = gt::cells_title(groups = "title")
+  ) %>%
+  gt::tab_options(
+    table.font.size = px(12),
+    column_labels.font.weight = "bold",
+    table.width = pct(100)
+  )
+
+t_stratified_final
+```
+
+```{r survival-outcome, echo=TRUE}
+#distinguish absent follow-up from undocumented discharge status
+survival_data <- rosc_join_temp %>%
+  mutate(survival_status = factor(case_when(
+    !record_id %in% followup_unique$record_id ~ "No follow-up",
+    discharge.factor == "Yes" ~ "Survivor",
+    discharge.factor == "No" ~ "Non-survivor",
+    TRUE ~ "Status not recorded"),
+    levels = c("Survivor", "Non-survivor", "Status not recorded", "No follow-up")))
+survival_summary <- survival_data %>% count(survival_status, .drop = FALSE) %>%
+  mutate(`n (%)` = paste0(n, " (", pct_known(n, N_total), ")"))
+stopifnot(sum(survival_summary$n) == N_total)
+survival_summary %>% select(survival_status, `n (%)`) %>% gt() %>%
+  tab_header(title = md("**Discharge Outcomes and Documentation Completeness**")) %>%
+  cols_label(survival_status = "Discharge status") %>%
+  tab_source_note("Percentages use the full synthetic procedure cohort. Undocumented outcomes are not assumed to be deaths.")
+```
+
+```{r documented-survival, echo=TRUE, results="asis"}
+known_discharge <- sum(known(survival_data$discharge.factor))
+known_survivors <- sum(survival_data$discharge.factor %in% "Yes")
+cat(paste0("Survival among cases with documented discharge status: ", known_survivors, " / ",
+           known_discharge, " (", pct_known(known_survivors, known_discharge), ")."))
+```
+
+# Interpretation in the context of registry feasibility
+
+The clinical summaries in this report illustrate the information that can be derived from an event-based registry and the effect of incomplete or inconsistent documentation on indicator reporting. The assessment of missing follow-up, undocumented outcomes and timestamp discrepancies illustrates the types of data-quality issues that need to be addressed before wider implementation. No conclusions about the quality of hospital care or the feasibility of the actual registry can be drawn from these synthetic findings.
+
+# Reproducibility
+
+```{r session-info, echo=TRUE}
+sessionInfo()
+```

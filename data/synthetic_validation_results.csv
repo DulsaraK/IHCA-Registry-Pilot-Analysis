@@ -1,0 +1,41 @@
+"test","pass"
+"500 unique procedure records, four hospitals",TRUE
+"only synthetic IDs and sites",TRUE
+"all manifest records exist in procedure cohort",TRUE
+"no orphan follow-ups, 20 missing, 16 obsolete instances",TRUE
+"no follow-up for case 1",TRUE
+"latest conflicting repeat selected, obsolete entry not used",TRUE
+"durations match engineered values (cases 3–8)",TRUE
+"death/discharge equality, including plausible short death and short discharge",TRUE
+"missing start/stop vs invalid start/stop",TRUE
+"12-hour shifts, midnight and duration boundaries",TRUE
+"duration inclusion/exclusion follows >0 and <=480",TRUE
+"boundary times cover both daytime classification windows",TRUE
+"weekday and weekend engineered",TRUE
+"all missing, all Unknown, partially documented",TRUE
+"internal/external device positive despite no Yes-coded conditions",TRUE
+"0, 1, 2, 3 known positive conditions",TRUE
+"all six vitals, one of each absent, all six absent",TRUE
+"age boundaries and missing age",TRUE
+"explicit Unknown vs missing preserved",TRUE
+"team activation codes 1,2,3 and missing",TRUE
+"rare and zero location levels",TRUE
+"every rhythm and missing category present",TRUE
+"ROSC Yes without documented CPR deliberately present",TRUE
+"all four airway choices, unknown checkbox set and explicit all zero",TRUE
+"both outcome groups have blank and Unknown CPC",TRUE
+"survival documentation much less complete than ROSC",TRUE
+"all known illness groups, positive conditions and survivor CPC values",TRUE
+"all named death causes deliberately represented in deaths",TRUE
+"all baseline CPC levels",TRUE
+"arrest cause and death cause distinct",TRUE
+"known ROSC, blank survival and post-ROSC data",TRUE
+"unknown and missing ROSC among CPR recipients",TRUE
+"undocumented process status in eligible rhythm groups",TRUE
+"CPR-restricted numerator cannot include no-CPR ROSC",TRUE
+"documented VF/pVT ROSC denominator excludes AED-only shockable category",TRUE
+"ROSC subgroup denominator not zero",TRUE
+"all seven illness categories represented",TRUE
+"three documented positive conditions in each additional illness group",TRUE
+"all four ECG categories and unknown/missing represented among ROSC cases",TRUE
+"all three reperfusion categories and unknown/missing represented among ROSC cases",TRUE
